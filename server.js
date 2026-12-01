@@ -279,7 +279,7 @@ async function start() {
     tasks.createIndex({ userId: 1, day: 1, createdAt: 1 }),
     tasks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   ]);
-  app.listen(port, () => {
+  app.listen(port, "0.0.0.0", () => {
     console.log(`Daybook is running at http://localhost:${port}`);
   });
 }
