@@ -19,6 +19,11 @@ const taskError = document.querySelector("#task-error");
 const emptyState = document.querySelector("#empty-state");
 const dateStrip = document.querySelector("#date-strip");
 const datePicker = document.querySelector("#date-picker");
+const aiPlanner = document.querySelector("#ai-planner");
+const aiConsent = document.querySelector("#ai-consent");
+const aiGenerate = document.querySelector("#ai-generate");
+const aiError = document.querySelector("#ai-error");
+const aiResults = document.querySelector("#ai-results");
 
 let isSignup = false;
 let currentUser = null;
@@ -26,6 +31,7 @@ let selectedDay = todayString();
 let tasks = [];
 let loadingTasks = false;
 let taskLoadId = 0;
+let aiRequestId = 0;
 
 function todayString() {
   return new Date().toISOString().slice(0, 10);
@@ -61,6 +67,12 @@ function oldestAllowedDay() {
   const oldest = new Date(`${todayString()}T00:00:00.000Z`);
   oldest.setUTCDate(oldest.getUTCDate() - 29);
   return dayString(oldest);
+}
+
+function tomorrowString() {
+  const tomorrow = new Date(`${todayString()}T00:00:00.000Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  return dayString(tomorrow);
 }
 
 async function request(url, options = {}) {
@@ -108,7 +120,7 @@ function showApp(user) {
   document.querySelector("#welcome-heading").textContent = `${user.name.split(/\s+/)[0]}, let’s begin.`;
   selectedDay = todayString();
   datePicker.min = oldestAllowedDay();
-  datePicker.max = todayString();
+  datePicker.max = tomorrowString();
   renderDates();
   loadTasks();
 }
@@ -177,13 +189,19 @@ document.querySelector("#today-link").addEventListener("click", () => {
   selectDay(todayString());
 });
 
+document.querySelector("#tomorrow-link").addEventListener("click", () => {
+  selectDay(tomorrowString());
+});
+
 function renderDates() {
+  aiRequestId += 1;
   const selected = dateFromDay(selectedDay);
   const mondayOffset = (selected.getUTCDay() + 6) % 7;
   const weekStart = new Date(selected);
   weekStart.setUTCDate(weekStart.getUTCDate() - mondayOffset);
   const oldest = oldestAllowedDay();
   const today = todayString();
+  const tomorrow = tomorrowString();
   dateStrip.replaceChildren();
 
   for (let index = 0; index < 7; index += 1) {
@@ -197,7 +215,7 @@ function renderDates() {
     button.setAttribute("aria-pressed", String(day === selectedDay));
     if (day === selectedDay) button.classList.add("selected");
     if (day === today) button.classList.add("today");
-    if (day < oldest || day > today) button.disabled = true;
+    if (day < oldest || day > tomorrow) button.disabled = true;
 
     const weekday = document.createElement("span");
     weekday.className = "date-weekday";
@@ -215,30 +233,53 @@ function renderDates() {
 
   datePicker.value = selectedDay;
   datePicker.min = oldest;
-  datePicker.max = today;
+  datePicker.max = tomorrow;
   const isToday = selectedDay === today;
+  const isTomorrow = selectedDay === tomorrow;
+  const canPlanWithAi = isToday || isTomorrow;
+  document.querySelector("#today-link").classList.toggle("nav-link-active", isToday);
+  document.querySelector("#tomorrow-link").classList.toggle("nav-link-active", isTomorrow);
   document.querySelector("#selected-date-label").textContent = isToday
     ? "TODAY"
-    : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
-        .format(dateFromDay(selectedDay))
-        .toUpperCase();
-  document.querySelector("#tasks-eyebrow").textContent = isToday ? "TODAY’S FOCUS" : "A LOOK BACK";
-  document.querySelector("#tasks-title").textContent = isToday ? "Your to-dos" : "Tasks from this day";
+    : isTomorrow
+      ? "TOMORROW"
+      : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
+          .format(dateFromDay(selectedDay))
+          .toUpperCase();
+  document.querySelector("#tasks-eyebrow").textContent = isToday
+    ? "TODAY’S FOCUS"
+    : isTomorrow
+      ? "TOMORROW’S PLAN"
+      : "A LOOK BACK";
+  document.querySelector("#tasks-title").textContent = isToday
+    ? "Your to-dos"
+    : isTomorrow
+      ? "Plan for tomorrow"
+      : "Tasks from this day";
   document.querySelector("#welcome-heading").textContent = isToday
     ? `${currentUser.name.split(/\s+/)[0]}, let’s begin.`
-    : formatLongDate(selectedDay);
+    : isTomorrow
+      ? "A little look ahead."
+      : formatLongDate(selectedDay);
   document.querySelector("#welcome-subtitle").textContent = isToday
     ? "A little progress is still progress."
+    : isTomorrow
+      ? "Make a gentle plan for the day ahead."
     : "Here’s what you had planned for this day.";
-  taskInput.disabled = !isToday;
-  taskForm.querySelector("button").disabled = !isToday;
-  taskInput.placeholder = isToday
+  taskInput.disabled = !(isToday || isTomorrow);
+  taskForm.querySelector("button").disabled = !(isToday || isTomorrow);
+  taskInput.placeholder = canPlanWithAi
     ? "What would you like to get done?"
     : "Past days are here for you to look back on.";
+  aiPlanner.classList.toggle("hidden", !canPlanWithAi);
+  aiGenerate.disabled = !aiConsent.checked || loadingTasks;
+  aiGenerate.innerHTML = '<span aria-hidden="true">✳</span> Suggest tasks';
+  aiError.textContent = "";
+  aiResults.replaceChildren();
 }
 
 function selectDay(day) {
-  if (day < oldestAllowedDay() || day > todayString()) return;
+  if (day < oldestAllowedDay() || day > tomorrowString()) return;
   selectedDay = day;
   renderDates();
   loadTasks();
@@ -269,7 +310,100 @@ async function loadTasks() {
   } finally {
     if (loadId !== taskLoadId) return;
     loadingTasks = false;
+    aiGenerate.disabled = !aiConsent.checked;
     renderTasks();
+  }
+}
+
+aiConsent.addEventListener("change", () => {
+  aiGenerate.disabled = !aiConsent.checked || loadingTasks;
+});
+
+aiGenerate.addEventListener("click", async () => {
+  if (!aiConsent.checked || loadingTasks) return;
+  const requestId = ++aiRequestId;
+  const targetDay = selectedDay;
+  aiError.textContent = "";
+  aiResults.replaceChildren();
+  aiGenerate.disabled = true;
+  aiGenerate.textContent = "Thinking about your recent days…";
+
+  try {
+    const result = await request("/api/ai/suggestions", {
+      method: "POST",
+      body: JSON.stringify({ day: targetDay, consent: true })
+    });
+    if (requestId !== aiRequestId || selectedDay !== targetDay) return;
+    if (result.message) {
+      aiError.textContent = result.message;
+      return;
+    }
+    if (!result.suggestions.length) {
+      aiError.textContent = "No suggestions this time. Try again after adding a few more tasks.";
+      return;
+    }
+    renderAiSuggestions(result.suggestions);
+  } catch (error) {
+    if (requestId === aiRequestId && selectedDay === targetDay) {
+      aiError.textContent = error.message;
+    }
+  } finally {
+    if (requestId === aiRequestId && selectedDay === targetDay) {
+      aiGenerate.disabled = !aiConsent.checked || loadingTasks;
+      aiGenerate.innerHTML = '<span aria-hidden="true">✳</span> Suggest tasks';
+    }
+  }
+});
+
+function renderAiSuggestions(suggestions) {
+  const targetDay = selectedDay;
+  aiResults.replaceChildren();
+  const intro = document.createElement("p");
+  intro.className = "ai-results-intro";
+  intro.textContent = `A few ideas for ${targetDay === todayString() ? "today" : "tomorrow"} — choose what feels right.`;
+  aiResults.append(intro);
+
+  for (const suggestion of suggestions) {
+    const card = document.createElement("article");
+    card.className = "ai-suggestion";
+    const content = document.createElement("div");
+    content.className = "ai-suggestion-content";
+    const title = document.createElement("strong");
+    title.textContent = suggestion.title;
+    const reason = document.createElement("p");
+    reason.textContent = suggestion.reason;
+    content.append(title, reason);
+
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "ai-add-button";
+    add.textContent = "Add";
+    add.addEventListener("click", async () => {
+      add.disabled = true;
+      add.textContent = "Adding…";
+      try {
+        const result = await request("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify({ title: suggestion.title, day: targetDay })
+        });
+        if (selectedDay !== targetDay) {
+          add.disabled = false;
+          add.textContent = "Add";
+          return;
+        }
+        tasks.push(result.task);
+        renderTasks();
+        add.textContent = "Added ✓";
+        add.classList.add("added");
+      } catch (error) {
+        add.disabled = false;
+        add.textContent = "Add";
+        aiError.textContent = error.message;
+      }
+    });
+
+    card.append(content, add);
+    aiResults.append(card);
   }
 }
 

@@ -68,6 +68,9 @@
           <span class="nav-icon" aria-hidden="true">◷</span> Today
           <span class="nav-dot" aria-hidden="true"></span>
         </button>
+        <button id="tomorrow-link" class="nav-link nav-link-secondary" type="button">
+          <span class="nav-icon" aria-hidden="true">↗</span> Tomorrow
+        </button>
         <div class="sidebar-label history-label">LOOKING BACK</div>
         <div class="history-note">
           <span class="history-icon" aria-hidden="true">↗</span>
@@ -114,6 +117,21 @@
               <div><span class="eyebrow" id="tasks-eyebrow">TODAY’S FOCUS</span><h2 id="tasks-title">Your to-dos</h2></div>
               <div class="task-count" id="task-count">0 tasks</div>
             </div>
+            <section id="ai-planner" class="ai-planner hidden" aria-label="AI day planner">
+              <div class="ai-planner-heading">
+                <span class="ai-spark" aria-hidden="true">✳</span>
+                <div><h3>A thought for your day</h3><p>Personalized ideas from your recent tasks.</p></div>
+              </div>
+              <label class="ai-consent">
+                <input id="ai-consent" type="checkbox">
+                <span>Send my recent task titles, dates and completion status to Google Gemini. Google may use free-tier prompts to improve its services.</span>
+              </label>
+              <button id="ai-generate" class="button ai-button" type="button" disabled>
+                <span aria-hidden="true">✳</span> Suggest tasks
+              </button>
+              <p id="ai-error" class="form-error" role="alert" aria-live="polite"></p>
+              <div id="ai-results" class="ai-results" aria-live="polite"></div>
+            </section>
             <form id="task-form" class="task-input-wrap">
               <span class="add-symbol" aria-hidden="true">＋</span>
               <input id="task-input" type="text" maxlength="200" placeholder="What would you like to get done?" aria-label="New task">
