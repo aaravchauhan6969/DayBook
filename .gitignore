@@ -1,5 +1,6 @@
 node_modules/
 .env
 npm-debug.log*
+.env.example
 ~$las-credentials.env.txt
 atlas-credentials.env.txt
